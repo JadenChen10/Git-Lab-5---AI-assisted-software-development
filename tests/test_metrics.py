@@ -23,3 +23,10 @@ def test_negative_latency_is_rejected():
         pass
     else:
         raise AssertionError("negative latency must be rejected")
+
+
+def test_metrics_report_zero_average_without_requests(monkeypatch):
+    monkeypatch.setattr(metrics, "_request_count", 0)
+    monkeypatch.setattr(metrics, "_total_latency", 0.0)
+
+    assert metrics.get_metrics() == {"request_count": 0, "average_latency": 0.0}

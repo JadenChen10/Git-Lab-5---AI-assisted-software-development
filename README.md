@@ -74,6 +74,39 @@ Add your answers below after implementing the service:
 5. What metrics would you monitor in a real production LLM service?
 6. What limitations does this simple service have?
 
+### Answers
+
+1. **Load once.** Loading reads weights from disk (or downloads them) and
+   builds the model in memory, which takes far longer than one inference.
+   Loading per request would add that cost to every call and waste memory.
+   This service loads the model in the FastAPI `lifespan` hook at startup and
+   reuses the cached `_model` and `_tokenizer` in `src/model.py`.
+2. **Health endpoint.** `/health` lets load balancers, Docker or Kubernetes
+   and monitoring tools check that the process is up without running
+   inference. It also reports `model_loaded`, so operators can tell whether
+   the service is ready to serve predictions.
+3. **When inference fails.** The service should not crash or leak internal
+   details. Invalid input returns `422` with a clear message. An unexpected
+   model error is logged with its stack trace for operators, and the client
+   gets a generic `500 {"detail": "inference failed"}`. The request still
+   counts toward metrics so failures stay visible.
+4. **Separate layers.** `src/model.py` handles the model, `src/service.py`
+   handles validation and the response shape, and `src/api.py` handles HTTP.
+   Each layer can be tested on its own with fakes (the tests never load the
+   real model), the model can change without touching endpoints, and the same
+   service logic could be reused by a CLI or a batch job.
+5. **Production metrics.** Request rate, error rate by status code, latency
+   percentiles (p50, p95, p99) rather than only the average, time to first
+   token, input and output token counts, throughput (tokens per second),
+   queue depth and concurrency, CPU/GPU and memory use, model load time, and
+   quality signals such as user feedback or output safety checks.
+6. **Limitations.** `sshleifer/tiny-gpt2` produces meaningless text. Metrics
+   live in process memory, reset on restart and are not shared across
+   workers. Requests are handled one generation at a time with no batching,
+   streaming, timeout, rate limiting or authentication. There is no request
+   logging or tracing, and the Docker image downloads the model at startup
+   instead of shipping it.
+
 ## Copilot Policy
 
 GitHub Copilot may help with FastAPI, Pydantic, mocking, error handling, Docker, debugging, and Ruff. You remain responsible for understanding, reviewing, and testing the generated code.
