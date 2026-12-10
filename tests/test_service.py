@@ -20,3 +20,12 @@ def test_generate_response_rejects_invalid_input(monkeypatch):
 
     with pytest.raises(TypeError):
         service.generate_response(123)
+
+
+def test_generate_response_rejects_overlong_input(monkeypatch):
+    from src.config import MAX_INPUT_LENGTH
+
+    monkeypatch.setattr(service, "predict", lambda text: "should not run")
+
+    with pytest.raises(ValueError):
+        service.generate_response("x" * (MAX_INPUT_LENGTH + 1))
