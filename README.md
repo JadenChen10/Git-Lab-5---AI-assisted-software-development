@@ -1,3 +1,39 @@
+# LLM Inference Service: FastAPI + Docker + CI
+
+> **What this repo is:** a CSYE 7374 (LLMOps) assignment. The instructor provided the scaffold, the tests and the task description below. **I implemented every `# TODO` (config, model loading, service layer, API endpoints, metrics) and answered the design questions.** All 16 tests and Ruff pass in CI.
+
+## Architecture
+
+```text
+HTTP  ->  src/api.py (FastAPI, Pydantic validation, status codes)
+      ->  src/service.py (input rules, stable response shape)
+      ->  src/model.py (load once, greedy generate, return new tokens only)
+          src/metrics.py (thread-safe request count + average latency)
+```
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /health` | Liveness, plus `model_loaded` for readiness checks |
+| `POST /predict` | `{"text": "..."}` → `{"response": "...", "model": "..."}` |
+| `GET /metrics` | `request_count`, `average_latency` |
+
+## Engineering choices
+
+- **Model loaded once** in FastAPI's `lifespan` hook at startup, not per request.
+- **Error contract:** bad input returns `422` with a clear message; an unexpected model error is logged with a stack trace and the client gets a generic `500`, so internals do not leak. Failed requests still count in metrics.
+- **Thread-safe metrics:** FastAPI runs sync endpoints in a thread pool, so the counters are guarded by a `Lock`.
+- **Layered for testing:** every layer is tested with fakes; CI never downloads the model.
+- **Containerized:** `python:3.11-slim` image served by `uvicorn`.
+
+```bash
+make check && make build
+docker run -p 8000:8000 llmops-assignment-3
+curl -X POST localhost:8000/predict -H "Content-Type: application/json" -d '{"text":"The database connection is failing."}'
+```
+
+**Next steps for production:** p95/p99 latency instead of an average, Prometheus-style metrics shared across workers, request timeouts, rate limiting, auth, and baking the model into the image.
+
+---
 # LLMOps Assignment 3: Deploying and Operating an LLM Service
 
 This assignment builds on PromptOps and ModelOps by turning a lightweight Hugging Face model into a small, testable inference service.
